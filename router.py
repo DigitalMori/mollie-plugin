@@ -13,7 +13,7 @@ from app.core.permissions import get_storefront_user
 from app.core.rate_limit import InMemoryRateLimiter, checkout_limiter
 from app.db.session import get_db
 from app.plugins.mollie.checkout import MollieCheckoutService
-from app.plugins.mollie.client import MollieAPIError, MollieClient, allowed_methods, mollie_client_from_settings
+from app.plugins.mollie.client import MollieAPIError, MollieClient, allowed_methods, capture_on_shipment_enabled, mollie_client_from_settings
 from app.plugins.mollie.finalizer import IOrderPlacement, MollieOrderFinalizer
 from app.plugins.mollie.repository import MolliePaymentRepository
 from app.plugins.mollie.schemas import ConfirmMolliePaymentRequest, CreateMolliePaymentRequest, MollieConfigResponse
@@ -70,6 +70,7 @@ def get_mollie_checkout_service(
         store_name=getattr(store_settings, "store_name", "") or "ZenShop",
         allow_simulation=bool(settings.DEBUG),
         methods=allowed_methods(store_settings),
+        capture_on_shipment=capture_on_shipment_enabled(store_settings),
     )
 
 

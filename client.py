@@ -113,6 +113,18 @@ class MollieClient:
             raise MollieAPIError("Invalid Mollie payment id.")
         return self._request("GET", f"/payments/{payment_id}")
 
+    def create_capture(self, payment_id: str, idempotency_key: Optional[str] = None) -> Dict[str, Any]:
+        """Take the whole authorized amount of a payment created with manual capture."""
+        if not is_payment_id(payment_id):
+            raise MollieAPIError("Invalid Mollie payment id.")
+        return self._request("POST", f"/payments/{payment_id}/captures", {}, idempotency_key=idempotency_key)
+
+    def release_authorization(self, payment_id: str, idempotency_key: Optional[str] = None) -> Dict[str, Any]:
+        """Release what is still held of an authorized payment: the customer is never charged."""
+        if not is_payment_id(payment_id):
+            raise MollieAPIError("Invalid Mollie payment id.")
+        return self._request("POST", f"/payments/{payment_id}/release-authorization", {}, idempotency_key=idempotency_key)
+
     def create_refund(
         self, payment_id: str, amount: Any, currency: str, description: str = "", idempotency_key: Optional[str] = None,
     ) -> Dict[str, Any]:
@@ -130,6 +142,15 @@ def mollie_client_from_settings(settings_orm: Any) -> MollieClient:
 
     extra = getattr(settings_orm, "extra_settings", None) or {}
     return MollieClient(api_key=decrypt_field(extra.get("mollie_api_key", "")) or "")
+
+
+CAPTURE_ON_SHIPMENT_KEY = "mollie_capture_on_shipment"
+
+
+def capture_on_shipment_enabled(settings_orm: Any) -> bool:
+    """True when the store only authorizes at checkout and captures when the order ships."""
+    value = (getattr(settings_orm, "extra_settings", None) or {}).get(CAPTURE_ON_SHIPMENT_KEY)
+    return value is True or str(value).strip().lower() in ("1", "true", "on", "yes")
 
 
 def allowed_methods(settings_orm: Any) -> Optional[List[str]]:

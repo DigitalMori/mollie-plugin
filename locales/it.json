@@ -28,5 +28,7 @@
   "The payment was refunded or reversed.": "Il pagamento è stato rimborsato o stornato.",
   "An error occurred while recording the order.": "Si è verificato un errore durante la registrazione dell'ordine.",
   "No items linked to the Mollie payment.": "Nessun articolo collegato al pagamento Mollie.",
-  "Payment awaiting confirmation. Your order will appear in your account as soon as the money arrives.": "Pagamento in attesa di conferma. L'ordine comparirà nel tuo account non appena il denaro sarà arrivato."
+  "Payment awaiting confirmation. Your order will appear in your account as soon as the money arrives.": "Pagamento in attesa di conferma. L'ordine comparirà nel tuo account non appena il denaro sarà arrivato.",
+  "Capture the payment when the order ships": "Incassa il pagamento alla spedizione dell'ordine",
+  "Off: the payment is taken at checkout. On: Mollie only holds the money and the order's shipment takes it (cancelling the order releases it). Only methods that support it can be used (cards, Klarna, Billie, Vipps, MobilePay); the others are refused by Mollie, so restrict the allowed methods to those. The hold lasts a limited time: capture fails after that and the customer has to pay again.": "Disattivo: il pagamento viene incassato al checkout. Attivo: Mollie trattiene solo il denaro e la spedizione dell'ordine lo incassa (annullando l'ordine viene rilasciato). Si possono usare solo i metodi che lo supportano (carte, Klarna, Billie, Vipps, MobilePay); gli altri vengono rifiutati da Mollie, quindi limita i metodi consentiti a questi. La riserva dura un tempo limitato: dopo, l'incasso fallisce e il cliente deve pagare di nuovo."
 }

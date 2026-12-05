@@ -24,3 +24,10 @@ Local European payment methods (iDEAL, Bancontact, Klarna, SEPA, cards, ...) thr
 ## Destination
 
 The payment request carries the shipping and billing country and postal code, so the amount Mollie charges is quoted with the same VAT country and carrier shipping rate as the order placed after payment. A selected carrier pickup point travels with it.
+
+## Capture on shipment (optional)
+Turn on **Capture the payment when the order ships** and Mollie only holds the money (`captureMode=manual`, status `authorized`): the order is created with the payment held, **shipping the order captures it**, and cancelling it releases the hold (the customer is never charged). Capturing happens in the core when the order moves to *shipped* or *completed*; if Mollie refuses it (typically the hold lapsed) the order is **not** shipped and staff see why: cancel it and ask the customer to pay again.
+
+- Only methods that support manual capture work (cards, Klarna, Billie, Vipps, MobilePay): restrict **Allowed payment methods** to them, because Mollie refuses a payment for any other.
+- The plugin cannot be disabled or uninstalled while held payments wait for their shipment.
+- Payments taken before the setting was turned on are unaffected.

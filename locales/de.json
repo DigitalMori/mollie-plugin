@@ -28,5 +28,7 @@
   "The payment was refunded or reversed.": "Die Zahlung wurde erstattet oder rückgängig gemacht.",
   "An error occurred while recording the order.": "Beim Erfassen der Bestellung ist ein Fehler aufgetreten.",
   "No items linked to the Mollie payment.": "Keine Artikel mit der Mollie-Zahlung verknüpft.",
-  "Payment awaiting confirmation. Your order will appear in your account as soon as the money arrives.": "Zahlung wartet auf Bestätigung. Ihre Bestellung erscheint in Ihrem Konto, sobald das Geld eingegangen ist."
+  "Payment awaiting confirmation. Your order will appear in your account as soon as the money arrives.": "Zahlung wartet auf Bestätigung. Ihre Bestellung erscheint in Ihrem Konto, sobald das Geld eingegangen ist.",
+  "Capture the payment when the order ships": "Zahlung beim Versand der Bestellung einziehen",
+  "Off: the payment is taken at checkout. On: Mollie only holds the money and the order's shipment takes it (cancelling the order releases it). Only methods that support it can be used (cards, Klarna, Billie, Vipps, MobilePay); the others are refused by Mollie, so restrict the allowed methods to those. The hold lasts a limited time: capture fails after that and the customer has to pay again.": "Aus: Die Zahlung wird an der Kasse eingezogen. An: Mollie reserviert das Geld nur und der Versand der Bestellung zieht es ein (eine Stornierung gibt es frei). Nur Methoden, die das unterstützen, sind nutzbar (Karten, Klarna, Billie, Vipps, MobilePay); Mollie lehnt die anderen ab, beschränken Sie die erlaubten Methoden also darauf. Die Reservierung gilt nur begrenzt: danach schlägt der Einzug fehl und der Kunde muss erneut zahlen."
 }

@@ -22,7 +22,7 @@ from app.plugins.mollie.client import MollieAPIError, MollieClient, mollie_local
 from app.plugins.mollie.errors import MollieCheckoutError, MolliePaymentForbiddenError
 from app.plugins.mollie.finalizer import SIMULATED_PAYMENT_PREFIX, MollieOrderFinalizer
 from app.plugins.mollie.models import MolliePaymentORM
-from app.plugins.mollie.reconciliation import is_payment_pending, verify_paid_payment
+from app.plugins.mollie.reconciliation import is_payment_authorized, is_payment_pending, verify_paid_payment
 from app.plugins.mollie.repository import MolliePaymentRepository
 from app.plugins.mollie.schemas import ConfirmMolliePaymentRequest, CreateMolliePaymentRequest
 from app.schemas.user import UserInternal
@@ -63,6 +63,7 @@ class MollieCheckoutService:
         store_name: str,
         allow_simulation: bool,
         methods: Optional[List[str]] = None,
+        capture_on_shipment: bool = False,
     ):
         self._client = client
         self._payments = payments
@@ -72,6 +73,7 @@ class MollieCheckoutService:
         self._store_name = store_name or "ZenShop"
         self._allow_simulation = allow_simulation
         self._methods = methods
+        self._capture_on_shipment = capture_on_shipment
 
     # ---- create ------------------------------------------------------------------
 
@@ -140,6 +142,8 @@ class MollieCheckoutService:
         locale = mollie_locale(request.locale)
         if locale:
             params["locale"] = locale
+        if self._capture_on_shipment:  # the money is only held; the order's shipment captures it
+            params["captureMode"] = "manual"
         if self._methods:
             params["method"] = self._methods
         try:
@@ -162,7 +166,7 @@ class MollieCheckoutService:
         tx = self._authorized_payment(request.reference, user)
         already_completed = bool(tx.order_id)
 
-        if tx.status not in ("PAID", "COMPLETED"):
+        if tx.status not in ("PAID", "COMPLETED", "AUTHORIZED"):
             simulated = (
                 not self._client.is_configured and self._allow_simulation
                 and (tx.payment_id or "").startswith(SIMULATED_PAYMENT_PREFIX)
@@ -175,7 +179,8 @@ class MollieCheckoutService:
                 if is_payment_pending(payment):
                     # Bank transfer / SEPA: the order is created by the webhook when the money arrives.
                     return {"success": True, "pending": True, "order_number": None, "currency": tx.currency, "amount": tx.amount}
-                tx = self._finalizer.record_payment(tx, verify_paid_payment(payment, tx), payment.get("method"))
+                held = {"authorized": True} if is_payment_authorized(payment) else {}
+                tx = self._finalizer.record_payment(tx, verify_paid_payment(payment, tx), payment.get("method"), **held)
 
         order = self._finalizer.finalize_paid_payment(tx, user)
         simulated = tx.payment_id.startswith(SIMULATED_PAYMENT_PREFIX)

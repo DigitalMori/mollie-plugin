@@ -62,6 +62,13 @@ class MolliePlugin(BasePlugin):
                 "default": "",
                 "description": N_("Optional. Comma-separated Mollie method ids to offer (e.g. ideal,bancontact,klarna). Leave empty to offer every method enabled in your Mollie profile."),
             },
+            {
+                "key": "mollie_capture_on_shipment",
+                "label": N_("Capture the payment when the order ships"),
+                "type": "boolean",
+                "default": False,
+                "description": N_("Off: the payment is taken at checkout. On: Mollie only holds the money and the order's shipment takes it (cancelling the order releases it). Only methods that support it can be used (cards, Klarna, Billie, Vipps, MobilePay); the others are refused by Mollie, so restrict the allowed methods to those. The hold lasts a limited time: capture fails after that and the customer has to pay again."),
+            },
         ]
 
     def get_payment_method_rules(self) -> List[PaymentMethodRule]:
@@ -77,6 +84,27 @@ class MolliePlugin(BasePlugin):
 
         client = mollie_client_from_settings(SettingsRepository(session).get_settings())
         return MollieRefundGateway(client, MolliePaymentRepository(session)) if client.is_configured else None
+
+    def get_capture_gateway(self, session: Session) -> Optional[Any]:
+        """Capture and release of the authorized payments (core contract ``PaymentCaptureProvider``).
+
+        Available whenever Mollie is configured, even with the setting off: a payment held earlier must
+        still be captured or released.
+        """
+        from app.plugins.mollie.captures import MollieCaptureGateway
+        from app.plugins.mollie.client import mollie_client_from_settings
+        from app.plugins.mollie.repository import MolliePaymentRepository
+        from app.repositories.settings import SettingsRepository
+
+        client = mollie_client_from_settings(SettingsRepository(session).get_settings())
+        return MollieCaptureGateway(client, MolliePaymentRepository(session)) if client.is_configured else None
+
+    def removal_blockers(self, session: Session) -> List[str]:
+        """Refuse to disable or uninstall Mollie while held payments wait for their shipment (``PluginRemovalGuard``)."""
+        from app.plugins.mollie.repository import MolliePaymentRepository
+
+        held = len(MolliePaymentRepository(session).awaiting_capture())
+        return [f"{held} Mollie payment(s) are only authorized: their orders must ship (capture) or be cancelled (release) first"] if held else []
 
     def on_enable(self, session: Session) -> None:
         pass

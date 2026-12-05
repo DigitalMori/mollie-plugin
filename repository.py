@@ -26,6 +26,10 @@ class MolliePaymentRepository:
             .first()
         )
 
+    def awaiting_capture(self) -> list:
+        """Payments whose money is only held: their order must still ship (capture) or be cancelled (release)."""
+        return self.db.query(MolliePaymentORM).filter(MolliePaymentORM.status == "AUTHORIZED").all()
+
     def lock(self, tx: MolliePaymentORM) -> MolliePaymentORM:
         """Re-read the payment under a row lock (SELECT ... FOR UPDATE) until the next commit."""
         return (

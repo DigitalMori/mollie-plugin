@@ -12,7 +12,7 @@ from app.plugins.mollie.client import MollieAPIError, MollieClient, is_payment_i
 from app.plugins.mollie.errors import MollieCheckoutError
 from app.plugins.mollie.finalizer import MollieOrderFinalizer
 from app.plugins.mollie.finalizer import STATUS_DISPUTED, STATUS_REFUNDED
-from app.plugins.mollie.reconciliation import amount_of, verify_paid_payment
+from app.plugins.mollie.reconciliation import amount_of, is_payment_authorized, verify_paid_payment
 from app.plugins.mollie.repository import MolliePaymentRepository
 from app.schemas.user import UserInternal
 
@@ -47,9 +47,9 @@ class MollieWebhookHandler:
             self._after_payment(tx, payment)  # already settled: only refunds and chargebacks can still happen
             return {"status": "success"}
         status = payment.get("status")
-        if status == "paid" and (amount_of(payment, "amountRefunded") > 0 or amount_of(payment, "amountChargedBack") > 0):
+        if (status == "paid" or is_payment_authorized(payment)) and (amount_of(payment, "amountRefunded") > 0 or amount_of(payment, "amountChargedBack") > 0):
             self._after_payment(tx, payment)  # money already gone: the payment can never become an order
-        elif status == "paid":
+        elif status == "paid" or is_payment_authorized(payment):
             self._settle(tx, payment)
         elif status in FAILED_STATUSES and tx.status == "CREATED":
             tx.status = FAILED_STATUSES[status]
@@ -73,7 +73,8 @@ class MollieWebhookHandler:
         except MollieCheckoutError:
             logger.error("Mollie webhook rejected for payment %s: it does not match the snapshot.", tx.payment_id)
             return
-        tx = self._finalizer.record_payment(tx, verified, payment.get("method"))
+        held = {"authorized": True} if is_payment_authorized(payment) else {}
+        tx = self._finalizer.record_payment(tx, verified, payment.get("method"), **held)
         user = self._user_loader(tx.user_id) if tx.user_id else None
         if user is None:
             logger.error("Mollie payment %s is paid but its owner cannot be resolved; order left for manual review.", tx.payment_id)

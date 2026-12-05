@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 
 STATUS_PAID = "PAID"            # money taken by Mollie, ZenShop order not yet created
 STATUS_COMPLETED = "COMPLETED"  # money taken and order created (tx.order_id is set)
+STATUS_AUTHORIZED = "AUTHORIZED"  # money held (manual capture), order created: captured when it ships
+STATUS_VOIDED = "VOIDED"          # the authorization was released (order cancelled): the customer was never charged
 STATUS_REFUNDED = "REFUNDED"    # every cent given back
 STATUS_DISPUTED = "DISPUTED"    # chargeback opened before any order existed: it must never get one
 # Order statuses whose goods have not left the store yet: a refund/chargeback can still stop fulfilment.
@@ -63,11 +65,13 @@ class MollieOrderFinalizer:
         self._order_by_payment_reference = order_by_payment_reference
         self._environment = environment
 
-    def record_payment(self, tx: MolliePaymentORM, payment_id: str, method: Optional[str] = None) -> MolliePaymentORM:
-        """Durably note that Mollie took the money (and with which method), before any order is created."""
+    def record_payment(
+        self, tx: MolliePaymentORM, payment_id: str, method: Optional[str] = None, authorized: bool = False,
+    ) -> MolliePaymentORM:
+        """Durably note that Mollie took (or, ``authorized``, holds) the money, before any order is created."""
         tx = self._payments.lock(tx)
-        if tx.status != STATUS_COMPLETED:
-            tx.status = STATUS_PAID
+        if tx.status != STATUS_COMPLETED and not (tx.status == STATUS_AUTHORIZED and tx.order_id):
+            tx.status = STATUS_AUTHORIZED if authorized else STATUS_PAID
             tx.payment_id = payment_id
             tx.payment_method = method_label(method)
         self._payments.commit()
@@ -76,7 +80,7 @@ class MollieOrderFinalizer:
     def finalize_paid_payment(self, tx: MolliePaymentORM, user: UserInternal) -> Any:
         """Return the order of a paid payment, creating it at most once."""
         tx = self._payments.lock(tx)
-        if tx.status not in (STATUS_PAID, STATUS_COMPLETED) or not tx.payment_id:
+        if tx.status not in (STATUS_PAID, STATUS_COMPLETED, STATUS_AUTHORIZED) or not tx.payment_id:
             raise MollieCheckoutError("The payment has not been completed.")
         existing = self._existing_order(tx)
         if existing is not None:
@@ -145,7 +149,8 @@ class MollieOrderFinalizer:
         return self._order_by_payment_reference(tx.payment_id)
 
     def _complete(self, tx: MolliePaymentORM, order_id: int) -> None:
-        tx.status = STATUS_COMPLETED
+        if tx.status != STATUS_AUTHORIZED:  # a held payment stays so until the order ships and it is captured
+            tx.status = STATUS_COMPLETED
         tx.order_id = order_id
         self._payments.commit()
 
