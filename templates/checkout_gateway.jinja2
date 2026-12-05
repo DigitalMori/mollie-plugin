@@ -1,0 +1,50 @@
+                // Registers the Mollie flow with the storefront checkout (core hook: CheckoutGatewayProvider).
+                (window.ZenShopCheckoutQueue = window.ZenShopCheckoutQueue || []).push({
+                    id: 'mollie',
+                    name: 'Mollie',
+                    async start(ctx) {
+                        ctx.toast({{ _('Redirecting to the secure payment page...') | tojson }}, true);
+                        try {
+                            const created = await fetch('/api/v1/plugins/mollie/create-payment', {
+                                method: 'POST',
+                                headers: ctx.headers,
+                                body: JSON.stringify({
+                                    items: ctx.items,
+                                    ...ctx.common,
+                                    locale: document.documentElement.lang || undefined,
+                                    success_path: '/checkout',
+                                    cancel_path: '/checkout'
+                                }),
+                            });
+                            const payment = await created.json();
+                            if (!created.ok) {
+                                throw new Error(ctx.translateApiError(payment.detail) || {{ _('Error starting the payment.') | tojson }});
+                            }
+                            if (payment.url) {
+                                window.location.href = payment.url;
+                                return true;
+                            }
+                            if (payment.is_simulated) {
+                                const confirmed = await fetch('/api/v1/plugins/mollie/confirm', {
+                                    method: 'POST',
+                                    headers: ctx.headers,
+                                    body: JSON.stringify({ reference: payment.reference }),
+                                });
+                                const result = await confirmed.json();
+                                if (confirmed.ok) {
+                                    localStorage.removeItem('zenshop_cart');
+                                    localStorage.removeItem('zenshop_discount_codes');
+                                    window.dispatchEvent(new Event('zenshop:cart-updated'));
+                                    ctx.toast(`Mollie (${ {{ _('Simulation') | tojson }} }): {{ _('Order') | tojson }} ${result.order_number} {{ _('confirmed successfully!') | tojson }}`, true);
+                                    setTimeout(() => { window.location.href = '/profile'; }, 1200);
+                                    return true;
+                                }
+                            }
+                            return false;
+                        } catch (err) {
+                            ctx.toast(err.message || {{ _('Error connecting to the payment provider.') | tojson }}, false);
+                            ctx.restoreButton();
+                            return true;
+                        }
+                    },
+                });
