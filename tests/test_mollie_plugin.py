@@ -424,7 +424,8 @@ def test_every_visible_string_is_translated(code):
 
 
 def test_the_destination_is_quoted_and_snapshotted_so_the_charge_matches_the_order():
-    service, repo, quoter, _ = _service()
+    ok = httpx.MockTransport(lambda r: httpx.Response(201, json={"id": "tr_1", "_links": {"checkout": {"href": "https://pay.example/x"}}}))
+    service, repo, quoter, _ = _service(client=MollieClient(KEY, transport=ok))
     request = _create_request(shipping_country="de", shipping_postal_code="10115", billing_country="IT",
                               pickup_point={"provider": "sendcloud", "id": "42", "name": "Locker"})
     service.create_payment(request, USER, "https://shop.example/c?ref={reference}", None)
