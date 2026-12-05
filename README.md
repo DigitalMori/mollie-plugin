@@ -13,6 +13,11 @@ Local European payment methods (iDEAL, Bancontact, Klarna, SEPA, cards, ...) thr
 - Exactly one order per payment, even if the webhook and the customer's return arrive together.
 - Without a key and with `DEBUG` on, a simulation mode lets you test the checkout locally.
 
+## Refunds, chargebacks and delayed payments
+- **Returns**: recording a return as refunded in ZenShop refunds the customer on the original Mollie payment (the amount is converted to the currency charged; one idempotency key per return, so a retry never refunds twice). "Already refunded by hand" only records it.
+- **Refunds and chargebacks made in Mollie** reach ZenShop through the webhook (Mollie is always asked for the current payment): a fully refunded payment cancels its unshipped order, a chargeback puts it back to pending, and a payment refunded or charged back before its order exists never becomes one.
+- **Bank transfer**: the customer is told the payment is awaiting confirmation; the order is created by the webhook when the money arrives (the webhook URL must be reachable from the internet).
+
 ## Tests
 `pytest app/plugins/mollie/tests` (66 tests).
 

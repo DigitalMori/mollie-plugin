@@ -26,6 +26,12 @@ logger = logging.getLogger(__name__)
 
 STATUS_PAID = "PAID"            # money taken by Mollie, ZenShop order not yet created
 STATUS_COMPLETED = "COMPLETED"  # money taken and order created (tx.order_id is set)
+STATUS_REFUNDED = "REFUNDED"    # every cent given back
+STATUS_DISPUTED = "DISPUTED"    # chargeback opened before any order existed: it must never get one
+# Order statuses whose goods have not left the store yet: a refund/chargeback can still stop fulfilment.
+UNFULFILLED_ORDER_STATUSES = frozenset({"pending", "processing"})
+# Orders a return already refunded or cancelled: a refund event of the provider has nothing left to change.
+REFUND_RECORDED_ORDER_STATUSES = frozenset({"refunded", "partially_refunded", "cancelled"})
 SIMULATED_PAYMENT_PREFIX = "sim_tr_"
 AMOUNT_TOLERANCE = 0.01
 
@@ -79,6 +85,57 @@ class MollieOrderFinalizer:
         order = self._place_order(tx, user)
         self._complete(tx, order.id)
         return order
+
+    # ---- after-payment events (refunds and chargebacks, made in Mollie or through ZenShop) --------------
+
+    def payment_refunded(self, tx: MolliePaymentORM, fully: bool) -> None:
+        """Mollie returned money of a payment: a fully refunded one stops the fulfilment of its unshipped order.
+
+        A partial refund is the normal outcome of a return recorded in ZenShop (which moves the order itself).
+        """
+        tx = self._payments.lock(tx)
+        if not fully:
+            logger.warning("Mollie payment %s (order %s) was partially refunded.", tx.payment_id, tx.order_id)
+            self._payments.commit()
+            return
+        tx.status = STATUS_REFUNDED
+        self._payments.commit()
+        self._hold_order(tx, "cancelled", "fully refunded")
+
+    def payment_disputed(self, tx: MolliePaymentORM) -> None:
+        """A chargeback: an unshipped order goes back to pending, and a payment without order never gets one."""
+        tx = self._payments.lock(tx)
+        if not tx.order_id and tx.status != STATUS_COMPLETED:
+            tx.status = STATUS_DISPUTED
+        self._payments.commit()
+        self._hold_order(tx, "pending", "charged back")
+
+    def _hold_order(self, tx: MolliePaymentORM, new_status: str, reason: str) -> None:
+        order = self._order_lookup(tx.order_id) if tx.order_id else None
+        if order is None:
+            logger.critical("Mollie payment %s was %s; no ZenShop order is linked.", tx.payment_id, reason)
+            return
+        label = getattr(order, "order_number", order.id)
+        current = str(getattr(order, "status", "") or "").lower()
+        if new_status == "cancelled" and current in REFUND_RECORDED_ORDER_STATUSES:
+            logger.info("Mollie payment %s was %s: order %s is already '%s' (refund made through ZenShop).", tx.payment_id, reason, label, current)
+            return
+        if current not in UNFULFILLED_ORDER_STATUSES:
+            logger.critical(
+                "Mollie payment %s was %s but order %s is already '%s'. Manual review required.",
+                tx.payment_id, reason, label, current,
+            )
+            return
+        if current != new_status:
+            try:
+                self._orders.update_status(order_id=order.id, new_status=new_status)
+            except Exception as exc:
+                logger.critical(
+                    "Mollie payment %s was %s; moving order %s to '%s' FAILED: %s. Manual review required.",
+                    tx.payment_id, reason, label, new_status, exc, exc_info=True,
+                )
+                return
+        logger.critical("Mollie payment %s was %s: order %s set to '%s'.", tx.payment_id, reason, label, new_status)
 
     def _existing_order(self, tx: MolliePaymentORM) -> Optional[Any]:
         if tx.order_id:

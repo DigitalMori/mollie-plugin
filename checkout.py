@@ -22,7 +22,7 @@ from app.plugins.mollie.client import MollieAPIError, MollieClient, mollie_local
 from app.plugins.mollie.errors import MollieCheckoutError, MolliePaymentForbiddenError
 from app.plugins.mollie.finalizer import SIMULATED_PAYMENT_PREFIX, MollieOrderFinalizer
 from app.plugins.mollie.models import MolliePaymentORM
-from app.plugins.mollie.reconciliation import verify_paid_payment
+from app.plugins.mollie.reconciliation import is_payment_pending, verify_paid_payment
 from app.plugins.mollie.repository import MolliePaymentRepository
 from app.plugins.mollie.schemas import ConfirmMolliePaymentRequest, CreateMolliePaymentRequest
 from app.schemas.user import UserInternal
@@ -172,6 +172,9 @@ class MollieCheckoutService:
                 tx = self._finalizer.record_payment(tx, tx.payment_id)
             else:
                 payment = self._retrieve(tx.payment_id)
+                if is_payment_pending(payment):
+                    # Bank transfer / SEPA: the order is created by the webhook when the money arrives.
+                    return {"success": True, "pending": True, "order_number": None, "currency": tx.currency, "amount": tx.amount}
                 tx = self._finalizer.record_payment(tx, verify_paid_payment(payment, tx), payment.get("method"))
 
         order = self._finalizer.finalize_paid_payment(tx, user)

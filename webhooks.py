@@ -11,7 +11,8 @@ from typing import Any, Callable, Dict, Optional
 from app.plugins.mollie.client import MollieAPIError, MollieClient, is_payment_id
 from app.plugins.mollie.errors import MollieCheckoutError
 from app.plugins.mollie.finalizer import MollieOrderFinalizer
-from app.plugins.mollie.reconciliation import verify_paid_payment
+from app.plugins.mollie.finalizer import STATUS_DISPUTED, STATUS_REFUNDED
+from app.plugins.mollie.reconciliation import amount_of, verify_paid_payment
 from app.plugins.mollie.repository import MolliePaymentRepository
 from app.schemas.user import UserInternal
 
@@ -41,16 +42,30 @@ class MollieWebhookHandler:
         if tx is None:
             logger.warning("Mollie webhook for unknown payment %s", payment_id)
             return {"status": "ignored"}
-        if tx.order_id:
-            return {"status": "success"}  # already settled
         payment = self._client.retrieve_payment(payment_id)
+        if tx.order_id:
+            self._after_payment(tx, payment)  # already settled: only refunds and chargebacks can still happen
+            return {"status": "success"}
         status = payment.get("status")
-        if status == "paid":
+        if status == "paid" and (amount_of(payment, "amountRefunded") > 0 or amount_of(payment, "amountChargedBack") > 0):
+            self._after_payment(tx, payment)  # money already gone: the payment can never become an order
+        elif status == "paid":
             self._settle(tx, payment)
         elif status in FAILED_STATUSES and tx.status == "CREATED":
             tx.status = FAILED_STATUSES[status]
             self._payments.commit()
         return {"status": "success", "payment_status": status}
+
+    def _after_payment(self, tx: Any, payment: Dict[str, Any]) -> None:
+        """Apply what Mollie holds now (never the notification, which carries only an id): chargeback, refund."""
+        if payment.get("id") != tx.payment_id:
+            return
+        if amount_of(payment, "amountChargedBack") > 0 and tx.status != STATUS_DISPUTED:
+            self._finalizer.payment_disputed(tx)
+        refunded = amount_of(payment, "amountRefunded")
+        if refunded > 0 and tx.status != STATUS_REFUNDED:
+            total = amount_of(payment, "amount")
+            self._finalizer.payment_refunded(tx, fully=total > 0 and refunded >= total)
 
     def _settle(self, tx: Any, payment: Dict[str, Any]) -> None:
         try:

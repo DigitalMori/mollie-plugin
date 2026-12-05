@@ -309,6 +309,26 @@ def test_confirm_refuses_another_users_payment_and_unknown_references():
         service.confirm_payment(ConfirmMolliePaymentRequest(reference="z" * 32), USER)
 
 
+def test_confirm_of_a_bank_transfer_waits_for_the_money_instead_of_failing():
+    tx = _tx()
+    payment = {**_paid(tx), "status": "open", "method": "banktransfer"}
+    client = MollieClient(KEY, transport=httpx.MockTransport(lambda r: httpx.Response(200, json=payment)))
+    service, _, _, fin = _service(client=client, repo=Repo(tx))
+    out = service.confirm_payment(ConfirmMolliePaymentRequest(reference=tx.reference), USER)
+    assert out["pending"] is True and out["order_number"] is None
+    fin.record_payment.assert_not_called()
+    fin.finalize_paid_payment.assert_not_called()
+
+
+def test_confirm_still_refuses_an_open_card_payment():
+    tx = _tx()
+    payment = {**_paid(tx), "status": "open", "method": "creditcard"}
+    client = MollieClient(KEY, transport=httpx.MockTransport(lambda r: httpx.Response(200, json=payment)))
+    service, *_ = _service(client=client, repo=Repo(tx))
+    with pytest.raises(MollieCheckoutError):
+        service.confirm_payment(ConfirmMolliePaymentRequest(reference=tx.reference), USER)
+
+
 def test_confirm_verifies_with_mollie_then_places_the_order():
     tx = _tx()
     repo = Repo(tx)

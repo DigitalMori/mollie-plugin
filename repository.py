@@ -17,6 +17,15 @@ class MolliePaymentRepository:
     def get_by_payment_id(self, payment_id: str) -> Optional[MolliePaymentORM]:
         return self.db.query(MolliePaymentORM).filter(MolliePaymentORM.payment_id == payment_id).first()
 
+    def get_by_order_id(self, order_id: int) -> Optional[MolliePaymentORM]:
+        """The Mollie payment that paid ``order_id`` (None for an order paid another way)."""
+        return (
+            self.db.query(MolliePaymentORM)
+            .filter(MolliePaymentORM.order_id == order_id)
+            .order_by(MolliePaymentORM.id.desc())
+            .first()
+        )
+
     def lock(self, tx: MolliePaymentORM) -> MolliePaymentORM:
         """Re-read the payment under a row lock (SELECT ... FOR UPDATE) until the next commit."""
         return (

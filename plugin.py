@@ -68,5 +68,15 @@ class MolliePlugin(BasePlugin):
         """Mollie orders require a verified server-side payment before placement."""
         return [PaymentMethodRule(aliases=("mollie",), match_substring=True, requires_verified_capture=True)]
 
+    def get_refund_gateway(self, session: Session) -> Optional[Any]:
+        """Refunds of the orders Mollie took (core contract ``RefundGatewayProvider``); None until configured."""
+        from app.plugins.mollie.client import mollie_client_from_settings
+        from app.plugins.mollie.refunds import MollieRefundGateway
+        from app.plugins.mollie.repository import MolliePaymentRepository
+        from app.repositories.settings import SettingsRepository
+
+        client = mollie_client_from_settings(SettingsRepository(session).get_settings())
+        return MollieRefundGateway(client, MolliePaymentRepository(session)) if client.is_configured else None
+
     def on_enable(self, session: Session) -> None:
         pass

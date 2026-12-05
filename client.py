@@ -113,13 +113,15 @@ class MollieClient:
             raise MollieAPIError("Invalid Mollie payment id.")
         return self._request("GET", f"/payments/{payment_id}")
 
-    def create_refund(self, payment_id: str, amount: Any, currency: str, description: str = "") -> Dict[str, Any]:
+    def create_refund(
+        self, payment_id: str, amount: Any, currency: str, description: str = "", idempotency_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
         if not is_payment_id(payment_id):
             raise MollieAPIError("Invalid Mollie payment id.")
         body: Dict[str, Any] = {"amount": {"currency": currency.upper(), "value": mollie_value(amount, currency)}}
         if description:
             body["description"] = description[:255]
-        return self._request("POST", f"/payments/{payment_id}/refunds", body)
+        return self._request("POST", f"/payments/{payment_id}/refunds", body, idempotency_key=idempotency_key)
 
 
 def mollie_client_from_settings(settings_orm: Any) -> MollieClient:

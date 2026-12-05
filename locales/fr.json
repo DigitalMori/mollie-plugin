@@ -27,5 +27,6 @@
   "Amount reconciliation failed: the paid amount does not match the expected order.": "Échec du rapprochement du montant : le montant payé ne correspond pas à la commande attendue.",
   "The payment was refunded or reversed.": "Le paiement a été remboursé ou annulé.",
   "An error occurred while recording the order.": "Une erreur s'est produite lors de l'enregistrement de la commande.",
-  "No items linked to the Mollie payment.": "Aucun article lié au paiement Mollie."
+  "No items linked to the Mollie payment.": "Aucun article lié au paiement Mollie.",
+  "Payment awaiting confirmation. Your order will appear in your account as soon as the money arrives.": "Paiement en attente de confirmation. Votre commande apparaîtra dans votre compte dès que l'argent sera arrivé."
 }

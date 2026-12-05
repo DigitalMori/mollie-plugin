@@ -14,6 +14,27 @@ from app.plugins.mollie.errors import MollieCheckoutError
 logger = logging.getLogger(__name__)
 
 
+# Methods whose money arrives days after the customer left Mollie: the payment stays "open" until then.
+DELAYED_METHODS = frozenset({"banktransfer"})
+
+
+def is_payment_pending(payment: Dict[str, Any]) -> bool:
+    """The customer did everything asked of them and the money is on its way (bank transfer, SEPA debit).
+
+    An ``open`` payment of any other method means the customer came back without paying: not pending.
+    """
+    status = payment.get("status")
+    return status == "pending" or (status == "open" and payment.get("method") in DELAYED_METHODS)
+
+
+def amount_of(payment: Dict[str, Any], key: str) -> Decimal:
+    """A Mollie amount object (``amountRefunded``, ``amountChargedBack`` ...) as a Decimal, 0 when absent."""
+    try:
+        return Decimal(str((payment.get(key) or {}).get("value", "0")))
+    except (InvalidOperation, TypeError, AttributeError):
+        return Decimal("0")
+
+
 def verify_paid_payment(payment: Dict[str, Any], tx: Any) -> str:
     """Return the Mollie payment id when ``payment`` pays the snapshot ``tx``; raise otherwise."""
     reference = getattr(tx, "reference", "?")
@@ -40,9 +61,6 @@ def verify_paid_payment(payment: Dict[str, Any], tx: Any) -> str:
     if paid != Decimal(mollie_value(tx.amount, tx.currency)):
         logger.error("Amount mismatch for Mollie payment %s: paid %s vs expected %s (%s)", payment.get("id"), paid, tx.amount, tx.currency)
         raise MollieCheckoutError("Amount reconciliation failed: the paid amount does not match the expected order.")
-    if payment.get("amountRefunded") or payment.get("amountChargedBack"):
-        refunded = Decimal(str((payment.get("amountRefunded") or {}).get("value", "0")))
-        charged_back = Decimal(str((payment.get("amountChargedBack") or {}).get("value", "0")))
-        if refunded > 0 or charged_back > 0:
-            raise MollieCheckoutError("The payment was refunded or reversed.")
+    if amount_of(payment, "amountRefunded") > 0 or amount_of(payment, "amountChargedBack") > 0:
+        raise MollieCheckoutError("The payment was refunded or reversed.")
     return str(payment["id"])

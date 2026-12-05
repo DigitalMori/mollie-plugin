@@ -30,6 +30,14 @@
                         localStorage.removeItem('zenshop_cart');
                         localStorage.removeItem('zenshop_discount_codes');
                         window.dispatchEvent(new Event('zenshop:cart-updated'));
+                        if (data.pending) {
+                            // Bank transfer / SEPA: the order is created when the money arrives.
+                            if (typeof showStorefrontToast === 'function') {
+                                showStorefrontToast({{ _('Payment awaiting confirmation. Your order will appear in your account as soon as the money arrives.') | tojson }}, true);
+                            }
+                            setTimeout(() => { window.location.href = '/profile'; }, 4000);
+                            return;
+                        }
                         if (typeof showStorefrontToast === 'function') {
                             showStorefrontToast(`${data.payment_method || 'Mollie'}: {{ _('Order') | tojson }} ${data.order_number} {{ _('paid and confirmed successfully!') | tojson }}`, true);
                         }
