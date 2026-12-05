@@ -421,3 +421,20 @@ def test_every_visible_string_is_translated(code):
     catalog = json.loads((Path(__file__).resolve().parent.parent / "locales" / f"{code}.json").read_text(encoding="utf-8"))
     missing = sorted(s for s in _strings_to_translate() if s not in catalog)
     assert not missing, missing
+
+
+def test_the_destination_is_quoted_and_snapshotted_so_the_charge_matches_the_order():
+    service, repo, quoter, _ = _service()
+    request = _create_request(shipping_country="de", shipping_postal_code="10115", billing_country="IT",
+                              pickup_point={"provider": "sendcloud", "id": "42", "name": "Locker"})
+    service.create_payment(request, USER, "https://shop.example/c?ref={reference}", None)
+    kwargs = quoter.quote.call_args.kwargs
+    assert (kwargs["shipping_country"], kwargs["billing_country"], kwargs["shipping_postal_code"]) == ("DE", "IT", "10115")
+    info = repo.rows[0].shipping_info
+    assert info["shipping_country"] == "DE" and info["pickup_point"]["id"] == "42"
+
+
+def test_an_invalid_country_is_refused():
+    import pytest
+    with pytest.raises(Exception):
+        _create_request(shipping_country="Atlantis")

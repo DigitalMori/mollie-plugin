@@ -15,3 +15,7 @@ Local European payment methods (iDEAL, Bancontact, Klarna, SEPA, cards, ...) thr
 
 ## Tests
 `pytest app/plugins/mollie/tests` (66 tests).
+
+## Destination
+
+The payment request carries the shipping and billing country and postal code, so the amount Mollie charges is quoted with the same VAT country and carrier shipping rate as the order placed after payment. A selected carrier pickup point travels with it.

@@ -36,6 +36,8 @@ class ICheckoutQuoter(Protocol):
     def quote(
         self, items: Any, discount_codes: Any = None, user_id: Optional[int] = None,
         delivery_method: DeliveryMethod = DeliveryMethod.SHIPPING,
+        shipping_country: Optional[str] = None, billing_country: Optional[str] = None,
+        shipping_postal_code: Optional[str] = None,
     ) -> CheckoutQuote: ...
 
 
@@ -79,9 +81,12 @@ class MollieCheckoutService:
         """``redirect_url`` receives ``{reference}`` where the customer's return link must carry our token."""
         if not user or not user.id:
             raise AuthenticationFailedError("Authentication required to start a payment.")
+        # The destination decides the VAT country and the carrier rate: what is charged must equal the order placed later.
         quote = self._quoter.quote(
             request.items, request.discount_codes, user_id=user.id,
             delivery_method=DeliveryMethod.coerce(request.delivery_method),
+            shipping_country=request.shipping_country, billing_country=request.billing_country,
+            shipping_postal_code=request.shipping_postal_code,
         )
         charge = Charge(amount=Decimal(str(quote.total)), currency=self._currency)
         if float(mollie_value(charge.amount, charge.currency)) <= 0:
@@ -192,8 +197,11 @@ class MollieCheckoutService:
         items = [SimpleNamespace(product_id=i["product_id"], variant_id=i.get("variant_id"),
                                  size_value=i.get("size_value"), quantity=i["quantity"]) for i in tx.cart_items or []]
         try:
+            info = tx.shipping_info or {}
             self._quoter.quote(items, tx.discount_codes or None, user_id=user.id,
-                               delivery_method=DeliveryMethod.coerce((tx.shipping_info or {}).get("delivery_method")))
+                               delivery_method=DeliveryMethod.coerce(info.get("delivery_method")),
+                               shipping_country=info.get("shipping_country"), billing_country=info.get("billing_country"),
+                               shipping_postal_code=info.get("shipping_postal_code"))
         except (DomainValidationError, BusinessRuleViolationError) as exc:
             raise MollieCheckoutError(str(exc)) from exc
 
