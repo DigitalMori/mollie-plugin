@@ -459,3 +459,11 @@ def test_an_invalid_country_is_refused():
     import pytest
     with pytest.raises(Exception):
         _create_request(shipping_country="Atlantis")
+
+
+def test_secret_setting_is_a_password_field_the_core_encrypts():
+    from app.core.security import is_sensitive_key
+    from app.plugins.mollie.plugin import MolliePlugin
+
+    field = next(item for item in MolliePlugin().get_extra_settings_schema() if item["key"] == "mollie_api_key")
+    assert field["type"] == "password" and is_sensitive_key("mollie_api_key")

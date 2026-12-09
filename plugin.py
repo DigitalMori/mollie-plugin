@@ -51,7 +51,7 @@ class MolliePlugin(BasePlugin):
             {
                 "key": "mollie_api_key",
                 "label": N_("Mollie API key"),
-                "type": "text",
+                "type": "password",
                 "default": "",
                 "description": N_("Your Mollie API key (test_... or live_...), from Mollie Dashboard > Developers > API keys. It is stored encrypted."),
             },
